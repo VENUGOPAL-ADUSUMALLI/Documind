@@ -98,3 +98,35 @@ def test_reindex_rebuilds_the_search_index_from_postgres():
     assert qdrant.count(settings.qdrant_collection).count == len(session.scalars(select(Chunk)).all())
     hits = vector_store.search(qdrant, embedder.embed_query("ERR_4021"), "ERR_4021", limit=1)
     assert hits[0].payload["page"] == 2
+
+
+class FakeCloudClient:
+    """Records calls, like a server that requires an index before filtering."""
+
+    def __init__(self, existing_schema):
+        self.existing_schema = existing_schema
+        self.created_indexes = []
+
+    def collection_exists(self, name):
+        return True
+
+    def get_collection(self, name):
+        class Info:
+            payload_schema = self.existing_schema
+
+        return Info()
+
+    def create_payload_index(self, collection_name, field_name, field_schema):
+        self.created_indexes.append((field_name, field_schema))
+
+
+def test_document_id_index_is_created_when_missing():
+    client = FakeCloudClient(existing_schema={})
+    vector_store.ensure_collection(client)
+    assert [field for field, _ in client.created_indexes] == ["document_id"]
+
+
+def test_document_id_index_is_not_created_twice():
+    client = FakeCloudClient(existing_schema={"document_id": object()})
+    vector_store.ensure_collection(client)
+    assert client.created_indexes == []

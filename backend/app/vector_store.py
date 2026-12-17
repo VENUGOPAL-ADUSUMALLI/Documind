@@ -30,6 +30,19 @@ def ensure_collection(client):
                 BM25: models.SparseVectorParams(modifier=models.Modifier.IDF)
             },
         )
+    ensure_document_index(client)
+
+
+def ensure_document_index(client):
+    # Qdrant Cloud refuses to filter on a field without an index
+    # ("Index required but not found"). Also covers collections created before this existed.
+    info = client.get_collection(settings.qdrant_collection)
+    if "document_id" not in (info.payload_schema or {}):
+        client.create_payload_index(
+            collection_name=settings.qdrant_collection,
+            field_name="document_id",
+            field_schema=models.PayloadSchemaType.KEYWORD,
+        )
 
 
 def only_this_document(document_id):
