@@ -6,11 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# CPU-only PyTorch: the default wheel pulls in GPU libraries we do not need.
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
-
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# One pip run for everything, so every package is resolved once. Installing torch
+# in a separate step first pulled in newer transitive packages (filelock) that a
+# later downgrade to the pinned version left half-replaced, crashing at import.
+# The extra index serves CPU-only torch wheels; the default wheel ships GPU libraries.
+RUN pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+    && pip check \
+    && python -c "import filelock, huggingface_hub.file_download, transformers"
 
 COPY app ./app
 
